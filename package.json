@@ -1,0 +1,12 @@
+{
+  "name": "hotel-order",
+  "version": "1.0.0",
+  "description": "QR code menu and live order system for hotels",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

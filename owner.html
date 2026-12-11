@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2a24;--mute:#6b7770;--line:#e1e6e1;--acc:#14663f;--acc-ink:#fff;--new:#c2410c;--warn:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#101512;--card:#1a211d;--ink:#eef3ef;--mute:#9aa8a0;--line:#2a342d;--acc:#3fb677;--acc-ink:#0b1a12;--new:#fb923c;--warn:#ff8a7a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--acc);color:var(--acc-ink);border:0;border-radius:9px;padding:10px 16px;font-weight:600}
+.btn.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.btn.bad{background:transparent;color:var(--warn);border:1px solid var(--warn)}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{flex:1;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600}
+.tabs button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.card.new{border-left:5px solid var(--new)}
+.card.preparing{border-left:5px solid var(--acc)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.tbl{font-size:20px;font-weight:700}
+.meta{color:var(--mute);font-size:14px}
+ul{margin:8px 0;padding-left:20px}
+.note{background:var(--bg);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:15px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.login{max-width:340px;margin:18vh auto 0;text-align:center}
+.login input{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;margin:14px 0 10px}
+.err{color:var(--warn);min-height:22px}
+h2{font-size:15px;color:var(--mute);margin:18px 0 8px;font-weight:600}
+.mrow{display:grid;grid-template-columns:1fr 80px 100px auto auto;gap:6px;align-items:center;margin-bottom:8px}
+.mrow input[type=text],.mrow input[type=number]{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;min-width:0}
+.mrow label{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:4px}
+@media (max-width:560px){.mrow{grid-template-columns:1fr 70px 1fr}.mrow .x{grid-column:span 1}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:600}
+.empty{text-align:center;color:var(--mute);padding:30px 0}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="loginView" class="login" hidden>
+  <h1>Owner login</h1>
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <div class="err" id="loginErr"></div>
+  <button class="btn" id="loginBtn" type="button" style="width:100%">Login</button>
+</div>
+
+<div id="appView" class="wrap" hidden>
+  <div class="top">
+    <h1>Orders</h1>
+    <div>
+      <button class="btn alt" id="soundBtn" type="button">&#128276; Sound ON karo</button>
+      <button class="btn alt" id="logout" type="button">Logout</button>
+    </div>
+  </div>
+  <div class="tabs">
+    <button id="tabOrders" class="on" type="button">Orders</button>
+    <button id="tabMenu" type="button">Menu</button>
+  </div>
+  <div id="ordersPane"></div>
+  <div id="menuPane" hidden></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+var pass = '', orders = [], menu = [], soundOn = false, ctx = null, es = null, pollT = null;
+var $ = function(id){return document.getElementById(id)};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toast(t){var e=$('toast');e.textContent=t;e.hidden=false;setTimeout(function(){e.hidden=true},2200)}
+function api(path, opt){
+  opt = opt || {}; opt.headers = Object.assign({'x-pass':pass,'Content-Type':'application/json'}, opt.headers||{});
+  return fetch(path, opt).then(function(r){ if(r.status===401) throw new Error('auth'); return r.json(); });
+}
+
+function tryLogin(p){
+  pass = p;
+  return api('/api/orders').then(function(list){
+    orders = list; sessionStorage.setItem('pass', p);
+    $('loginView').hidden = true; $('appView').hidden = false;
+    renderOrders(); connect(); loadMenu();
+    clearInterval(pollT); pollT = setInterval(refresh, 15000);
+  });
+}
+$('loginBtn').onclick = function(){
+  tryLogin($('pw').value).catch(function(e){ $('loginErr').textContent = e.message==='auth' ? 'Password galat hai' : 'Server se connect nahi ho paya'; });
+};
+$('pw').addEventListener('keydown', function(e){ if(e.key==='Enter') $('loginBtn').click(); });
+$('logout').onclick = function(){ sessionStorage.removeItem('pass'); location.reload(); };
+
+function refresh(){ api('/api/orders').then(function(l){ orders = l; renderOrders(); }).catch(function(){}); }
+
+function connect(){
+  if(es) es.close();
+  es = new EventSource('/api/events?pass=' + encodeURIComponent(pass));
+  es.addEventListener('order', function(e){
+    var o = JSON.parse(e.data);
+    if(!orders.some(function(x){return x.id===o.id})) orders.push(o);
+    renderOrders(); beep(); toast('Naya order: Table ' + o.table);
+  });
+  es.addEventListener('update', function(e){
+    var o = JSON.parse(e.data);
+    orders = orders.map(function(x){return x.id===o.id ? o : x});
+    renderOrders();
+  });
+}
+
+function beep(){
+  if(!soundOn || !ctx) return;
+  [0,0.25,0.5].forEach(function(t){
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination); o.frequency.value = 880;
+    g.gain.setValueAtTime(0.3, ctx.currentTime+t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+t+0.2);
+    o.start(ctx.currentTime+t); o.stop(ctx.currentTime+t+0.22);
+  });
+}
+$('soundBtn').onclick = function(){
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume(); soundOn = true; beep();
+  this.textContent = '\u{1F514} Sound ON hai';
+};
+
+function timeStr(t){ return new Date(t).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}); }
+
+function card(o){
+  var h = '<div class="card ' + o.status + '"><div class="row"><span class="tbl">Table ' + esc(o.table) + '</span><span class="meta">#' + o.id + ' &middot; ' + timeStr(o.time) + '</span></div><ul>';
+  o.items.forEach(function(i){ h += '<li>' + esc(i.name) + ' &times; ' + i.qty + '</li>'; });
+  h += '</ul>';
+  if(o.note) h += '<div class="note">Note: ' + esc(o.note) + '</div>';
+  h += '<div class="row"><strong>&#8377;' + o.total + '</strong><span class="meta">' + ({'new':'Naya','preparing':'Ban raha hai','served':'Serve ho gaya','cancelled':'Cancel'}[o.status]||o.status) + '</span></div><div class="acts">';
+  if(o.status==='new') h += '<button class="btn" data-s="preparing" data-id="' + o.id + '">Banana shuru</button><button class="btn bad" data-s="cancelled" data-id="' + o.id + '">Cancel</button>';
+  if(o.status==='preparing') h += '<button class="btn" data-s="served" data-id="' + o.id + '">Serve ho gaya</button>';
+  h += '</div></div>';
+  return h;
+}
+
+function renderOrders(){
+  var active = orders.filter(function(o){return o.status==='new'||o.status==='preparing'}).sort(function(a,b){return a.time-b.time});
+  var done = orders.filter(function(o){return o.status==='served'||o.status==='cancelled'}).sort(function(a,b){return b.time-a.time}).slice(0,15);
+  var h = active.length ? active.map(card).join('') : '<div class="empty">Abhi koi naya order nahi hai</div>';
+  if(done.length) h += '<h2>Purane orders</h2>' + done.map(card).join('');
+  $('ordersPane').innerHTML = h;
+}
+$('ordersPane').addEventListener('click', function(e){
+  var b = e.target.closest('button[data-id]'); if(!b) return;
+  api('/api/status', {method:'POST', body: JSON.stringify({id:parseInt(b.dataset.id,10), status:b.dataset.s})}).then(refresh).catch(function(){toast('Update nahi hua')});
+});
+
+/* Menu tab */
+function loadMenu(){ fetch('/api/menu').then(function(r){return r.json()}).then(function(m){ menu = m; renderMenu(); }); }
+function renderMenu(){
+  var h = '<h2>Item ka naam, price (&#8377;), category</h2>';
+  menu.forEach(function(m,i){
+    h += '<div class="mrow"><input type="text" data-f="name" data-i="' + i + '" value="' + esc(m.name) + '" aria-label="Naam">' +
+      '<input type="number" data-f="price" data-i="' + i + '" value="' + m.price + '" aria-label="Price">' +
+      '<input type="text" data-f="category" data-i="' + i + '" value="' + esc(m.category) + '" aria-label="Category">' +
+      '<label><input type="checkbox" data-f="available" data-i="' + i + '"' + (m.available?' checked':'') + '> Available</label>' +
+      '<button class="btn bad x" data-del="' + i + '" type="button" aria-label="Hatao">&times;</button></div>';
+  });
+  h += '<div class="acts"><button class="btn alt" id="addItem" type="button">+ Naya item</button><button class="btn" id="saveMenu" type="button">Menu save karo</button></div>';
+  $('menuPane').innerHTML = h;
+}
+$('menuPane').addEventListener('input', function(e){
+  var t = e.target, i = t.dataset.i; if(i===undefined) return;
+  var f = t.dataset.f;
+  menu[i][f] = f==='available' ? t.checked : (f==='price' ? Number(t.value) : t.value);
+});
+$('menuPane').addEventListener('click', function(e){
+  var t = e.target;
+  if(t.dataset.del !== undefined){ menu.splice(parseInt(t.dataset.del,10),1); renderMenu(); }
+  if(t.id==='addItem'){ menu.push({name:'',price:0,category:'Other',available:true}); renderMenu(); }
+  if(t.id==='saveMenu'){
+    api('/api/menu', {method:'POST', body: JSON.stringify({menu:menu})}).then(function(d){ menu = d.menu; renderMenu(); toast('Menu save ho gaya'); }).catch(function(){toast('Save nahi hua')});
+  }
+});
+
+$('tabOrders').onclick = function(){ $('ordersPane').hidden=false; $('menuPane').hidden=true; this.className='on'; $('tabMenu').className=''; };
+$('tabMenu').onclick = function(){ $('ordersPane').hidden=true; $('menuPane').hidden=false; this.className='on'; $('tabOrders').className=''; };
+
+var saved = sessionStorage.getItem('pass');
+if(saved){ tryLogin(saved).catch(function(){ $('loginView').hidden=false; }); } else { $('loginView').hidden = false; }
+</script>
+</body>
+</html>

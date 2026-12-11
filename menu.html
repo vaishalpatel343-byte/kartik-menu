@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<style>
+:root{--bg:#fbfaf7;--card:#fff;--ink:#1d2a24;--mute:#6b7770;--line:#e4e8e3;--acc:#14663f;--acc-ink:#fff;--warn:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#121714;--card:#1b221e;--ink:#eef3ef;--mute:#9aa8a0;--line:#2b352f;--acc:#3fb677;--acc-ink:#0b1a12;--warn:#ff8a7a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:110px}
+header{padding:20px 16px 8px;max-width:640px;margin:0 auto}
+h1{margin:0;font-size:24px}
+.table{color:var(--mute);margin-top:2px}
+main{max-width:640px;margin:0 auto;padding:0 16px}
+h2{font-size:15px;margin:22px 0 8px;color:var(--acc)}
+.item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px}
+.item .info{flex:1;min-width:0}
+.item .name{font-weight:600}
+.item .price{color:var(--mute);font-size:14px}
+.qty{display:flex;align-items:center;gap:10px}
+.qty button,.add{border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:8px;font-size:18px;min-width:38px;height:38px;cursor:pointer}
+.add{padding:0 16px;font-size:15px;font-weight:600}
+.qty span{min-width:18px;text-align:center;font-weight:600}
+textarea{width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px;font:inherit;margin-top:18px;resize:vertical}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.bar .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.bar .sum{flex:1;font-weight:600}
+.go{background:var(--acc);color:var(--acc-ink);border:0;border-radius:10px;padding:13px 20px;font-size:16px;font-weight:700;cursor:pointer}
+.go:disabled{opacity:.45;cursor:default}
+.msg{max-width:640px;margin:30px auto;padding:0 16px;text-align:center}
+.done{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px 16px}
+.done .big{font-size:20px;font-weight:700;margin-bottom:6px}
+.status{display:inline-block;margin-top:10px;padding:6px 14px;border-radius:99px;background:var(--acc);color:var(--acc-ink);font-weight:600}
+.err{color:var(--warn)}
+.link{background:none;border:0;color:var(--acc);font-size:15px;margin-top:16px;cursor:pointer;text-decoration:underline}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Menu</h1>
+  <div class="table" id="tableLabel"></div>
+</header>
+<main id="main"><p class="msg">Menu load ho raha hai...</p></main>
+<div class="bar" id="bar" hidden>
+  <div class="in">
+    <div class="sum" id="sum"></div>
+    <button class="go" id="go" type="button">Order karo</button>
+  </div>
+</div>
+<script>
+var params = new URLSearchParams(location.search);
+var table = (params.get('table') || '').trim();
+document.getElementById('tableLabel').textContent = table ? 'Table ' + table : 'Table number nahi mila';
+var menu = [], cart = {}, pollTimer = null;
+var main = document.getElementById('main'), bar = document.getElementById('bar');
+
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+function load(){
+  fetch('/api/menu').then(function(r){return r.json()}).then(function(m){
+    menu = m.filter(function(x){return x.available});
+    render();
+  }).catch(function(){
+    main.innerHTML = '<p class="msg err">Menu nahi khul paya. Internet check karke page dobara kholo.</p>';
+  });
+}
+
+function render(){
+  var cats = [];
+  menu.forEach(function(m){ if(cats.indexOf(m.category)<0) cats.push(m.category); });
+  var h = '';
+  cats.forEach(function(c){
+    h += '<h2>' + esc(c) + '</h2>';
+    menu.filter(function(m){return m.category===c}).forEach(function(m){
+      var q = cart[m.id] || 0;
+      h += '<div class="item"><div class="info"><div class="name">' + esc(m.name) + '</div><div class="price">&#8377;' + m.price + '</div></div>';
+      if(q){
+        h += '<div class="qty"><button type="button" data-d="-1" data-id="' + m.id + '" aria-label="Kam karo">&minus;</button><span>' + q + '</span><button type="button" data-d="1" data-id="' + m.id + '" aria-label="Badhao">+</button></div>';
+      } else {
+        h += '<button class="add" type="button" data-d="1" data-id="' + m.id + '">Add</button>';
+      }
+      h += '</div>';
+    });
+  });
+  if(!menu.length) h = '<p class="msg">Abhi koi item available nahi hai.</p>';
+  h += '<textarea id="note" rows="2" maxlength="200" placeholder="Koi note (jaise: kam teekha)"></textarea>';
+  var oldNote = document.getElementById('note');
+  var keep = oldNote ? oldNote.value : '';
+  main.innerHTML = h;
+  var n = document.getElementById('note'); if(n) n.value = keep;
+  updateBar();
+}
+
+main.addEventListener('click', function(e){
+  var b = e.target.closest('button[data-id]'); if(!b) return;
+  var id = parseInt(b.dataset.id,10), d = parseInt(b.dataset.d,10);
+  cart[id] = Math.max(0, Math.min(50, (cart[id]||0) + d));
+  if(!cart[id]) delete cart[id];
+  render();
+});
+
+function updateBar(){
+  var count = 0, total = 0;
+  menu.forEach(function(m){ var q = cart[m.id]||0; count += q; total += q*m.price; });
+  bar.hidden = !count;
+  document.getElementById('sum').textContent = count + ' item  |  \u20B9' + total;
+}
+
+document.getElementById('go').addEventListener('click', function(){
+  var btn = this;
+  if(!table){ alert('Table number nahi mila. QR dobara scan karo.'); return; }
+  var items = Object.keys(cart).map(function(id){ return {id:parseInt(id,10), qty:cart[id]}; });
+  if(!items.length) return;
+  btn.disabled = true; btn.textContent = 'Bhej rahe hain...';
+  var note = document.getElementById('note') ? document.getElementById('note').value : '';
+  fetch('/api/order', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({table:table, note:note, items:items})})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    if(d && d.ok){ cart = {}; showDone(d.id); }
+    else { alert((d && d.error) || 'Order nahi gaya. Dobara try karo.'); btn.disabled=false; btn.textContent='Order karo'; }
+  }).catch(function(){
+    alert('Internet ki problem. Dobara try karo.'); btn.disabled=false; btn.textContent='Order karo';
+  });
+});
+
+var labels = {'new':'Order mil gaya', 'preparing':'Ban raha hai', 'served':'Serve ho gaya', 'cancelled':'Cancel ho gaya'};
+function showDone(id){
+  bar.hidden = true;
+  main.innerHTML = '<div class="msg"><div class="done"><div class="big">Order bhej diya gaya</div><div>Order #' + id + ' &middot; Table ' + esc(table) + '</div><div class="status" id="st">' + labels['new'] + '</div><div><button class="link" id="more" type="button">Aur order karo</button></div></div></div>';
+  document.getElementById('more').onclick = function(){ clearInterval(pollTimer); load(); };
+  function poll(){
+    fetch('/api/order-status?id=' + id).then(function(r){return r.json()}).then(function(d){
+      var el = document.getElementById('st'); if(el) el.textContent = labels[d.status] || d.status;
+    }).catch(function(){});
+  }
+  clearInterval(pollTimer); pollTimer = setInterval(poll, 8000);
+}
+
+load();
+</script>
+</body>
+</html>

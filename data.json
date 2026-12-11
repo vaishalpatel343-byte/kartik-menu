@@ -1,0 +1,85 @@
+{
+  "menu": [
+    {
+      "id": 1,
+      "name": "Paneer Butter Masala",
+      "price": 220,
+      "category": "Sabzi",
+      "available": true
+    },
+    {
+      "id": 2,
+      "name": "Dal Tadka",
+      "price": 150,
+      "category": "Sabzi",
+      "available": true
+    },
+    {
+      "id": 3,
+      "name": "Butter Naan",
+      "price": 40,
+      "category": "Roti",
+      "available": true
+    },
+    {
+      "id": 4,
+      "name": "Tandoori Roti",
+      "price": 25,
+      "category": "Roti",
+      "available": true
+    },
+    {
+      "id": 5,
+      "name": "Veg Biryani",
+      "price": 200,
+      "category": "Rice",
+      "available": true
+    },
+    {
+      "id": 6,
+      "name": "Jeera Rice",
+      "price": 120,
+      "category": "Rice",
+      "available": true
+    },
+    {
+      "id": 7,
+      "name": "Masala Chai",
+      "price": 20,
+      "category": "Drinks",
+      "available": true
+    },
+    {
+      "id": 8,
+      "name": "Cold Drink",
+      "price": 40,
+      "category": "Drinks",
+      "available": true
+    },
+    {
+      "id": 9,
+      "name": "Chinese Full plate",
+      "price": 70,
+      "category": "Other",
+      "available": true
+    }
+  ],
+  "orders": [
+    {
+      "id": 1,
+      "table": "5",
+      "note": "",
+      "items": [
+        {
+          "name": "Veg Biryani",
+          "price": 200,
+          "qty": 1
+        }
+      ],
+      "total": 200,
+      "status": "new",
+      "time": 1796923750604
+    }
+  ],
+  "nextOrderId": 2
+}
