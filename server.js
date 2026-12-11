@@ -119,8 +119,12 @@ const server = http.createServer(async (req, res) => {
 
   // static files
   let file = p === '/' ? '/menu.html' : p;
-  const full = path.normalize(path.join(PUBLIC, file));
+  let full = path.normalize(path.join(PUBLIC, file));
   if (!full.startsWith(PUBLIC)) { res.writeHead(403); return res.end('No'); }
+  // Agar public folder me file nahi hai, to sirf menu.html / owner.html bahar se uthao
+  if (!fs.existsSync(full) && (file === '/menu.html' || file === '/owner.html')) {
+    full = path.join(__dirname, file);
+  }
   fs.readFile(full, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': types[path.extname(full)] || 'application/octet-stream' });
